@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# sigmaos-tlp — TLP power-management wrapper for SigmaOS.
+# Service control, config inspection, and stats for TLP.
+# Inspired by tlp-stat, TLPUI, and Manjaro power settings.
+# Complements sigmaos-power (profiles) with deep charge/thermal tuning.
+#
+# Commands:
+#   sigmaos-tlp status       Service state + mode + key settings
+#   sigmaos-tlp stats        tlp-stat -s/-b discharge/charge summary
+#   sigmaos-tlp config       Show effective TLP config values
+#   sigmaos-tlp start|stop   Control tlp.service (needs root)
+#   sigmaos-tlp apply        Apply config now (tlp start equivalent)
+#   -h, --help               Show this help
+#
+# Exit code: 0 ok, 1 usage, 2 tlp not installed.
+
+set -u
+PROG="sigmaos-tlp"
+SUDO="${SIGMAOS_SUDO:-sudo}"
+TLP="${SIGMAOS_TLP:-tlp}"
+TLP_STAT="${SIGMAOS_TLP_STAT:-tlp-stat}"
+CONF="${SIGMAOS_TLP_CONF:-/etc/tlp.conf}"
+DROPIN="${SIGMAOS_TLP_DROPIN:-/etc/tlp.conf.d/99-sigmaos.conf}"
+
+usage() {
+    cat <<EOF
+Usage: $PROG <command>
+
+  status     tlp.service state, mode (AC/battery), key settings
+  stats      Battery discharge/charge rate summary (tlp-stat)
+  config     Effective config: defaults + drop-ins + user overrides
+  start      Enable+start tlp.service
+  stop       Stop+disable tlp.service
+  apply      Re-apply configuration (restart tlp.service)
+  -h, --help Show this help
+EOF
+}
+
+have_tlp() {
+    command -v "$TLP" >/dev/null 2>&1 || {
+        echo "$PROG: tlp not installed (sudo pacman -S tlp tlp-ui)" >&2; return 2; }
+}
+
+svc_state() {
+    systemctl is-active tlp.service 2>/dev/null || echo "inactive"
+}
+
+power_source() {
+    # on_ac_power / on_battery from tlp or sysfs fallback
+    if command -v "$TLP" >/dev/null 2>&1; then
+        "$TLP" ac 2>/dev/null >/dev/null && echo "AC" || echo "battery"
+    else
+        for p in /sys/class/power_supply/A*/online /sys/class/power_supply/A*/status; do
+            [[ -f "$p" ]] || continue
+            local v; v=$(cat "$p" 2>/dev/null)
+            [[ "$v" == "1" || "$v" == "Charging" || "$v" == "Full" ]] && { echo "AC"; return; }
+        done
+        echo "battery"
+    fi
+}
+
+cmd_status() {
+    have_tlp || return 2
+    echo "Service: $(svc_state)"
+    echo "Power:   $(power_source)"
+    echo
+    echo "== Key settings =="
+    for kv in START_CHARGE_THRESHOLDS STOP_CHARGE_THRESHOLDS CPU_SCALING_GOVERNOR_ON_AC CPU_SCALING_GOVERNOR_ON_BAT PLATFORM_PROFILE_ON_AC PLATFORM_PROFILE_ON_BAT RUNTIME_PM_ON_AC RUNTIME_PM_ON_BAT; do
+        local v
+        v=$(grep -hE "^$kv=" "$CONF" "$DROPIN" 2>/dev/null | tail -1 | cut -d= -f2-)
+        [[ -n "$v" ]] && printf '  %-32s %s\n' "$kv" "$v"
+    done
+    echo
+    echo "Config files:"
+    for f in "$CONF" "$DROPIN"; do [[ -f "$f" ]] && echo "  $f"; done
+}
+
+cmd_stats() {
+    have_tlp || return 2
+    command -v "$TLP_STAT" >/dev/null || { echo "$PROG: tlp-stat not installed"; return 2; }
+    echo "== Discharge =="
+    "$TLP_STAT" -s -b 2>/dev/null | grep -vE '^\s*$' | head -15
+    echo
+    echo "== Charge =="
+    "$TLP_STAT" -c 2>/dev/null | grep -vE '^\s*$' | head -15
+}
+
+cmd_config() {
+    have_tlp || return 2
+    echo "== $CONF =="
+    grep -vE '^\s*#|^\s*$' "$CONF" 2>/dev/null | head -30 || echo "  (missing)"
+    echo
+    if [[ -f "$DROPIN" ]]; then
+        echo "== $DROPIN =="
+        cat "$DROPIN"
+    else
+        echo "== Drop-ins =="
+        ls /etc/tlp.conf.d/*.conf 2>/dev/null | sed 's/^/  /' || echo "  (none)"
+    fi
+}
+
+cmd_ctl() {
+    have_tlp || return 2
+    local verb="${1:-}"
+    case "$verb" in
+        start) "$SUDO" systemctl enable --now tlp.service && echo "tlp enabled+started" ;;
+        stop)  "$SUDO" systemctl disable --now tlp.service && echo "tlp disabled+stopped" ;;
+        apply) "$SUDO" systemctl restart tlp.service && echo "tlp config re-applied" ;;
+        *) echo "Usage: $PROG start|stop|apply" >&2; return 1 ;;
+    esac
+}
+
+case "${1:-status}" in
+    status)   cmd_status ;;
+    stats)    cmd_stats ;;
+    config)   cmd_config ;;
+    start|stop|apply) cmd_ctl "$1" ;;
+    -h|--help|help) usage; exit 0 ;;
+    "")       cmd_status ;;
+    *) echo "$PROG: unknown command: $1" >&2; usage >&2; exit 1 ;;
+esac
