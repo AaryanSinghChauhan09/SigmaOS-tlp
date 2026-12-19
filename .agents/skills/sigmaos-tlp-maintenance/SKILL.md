@@ -1,6 +1,6 @@
 ---
 name: sigmaos-tlp-maintenance
-description: Maintain SigmaOS-tlp (sigmaos): TLP power-management wrapper — service control, config, tlp-stat discharge/charge.
+description: "Maintain SigmaOS-tlp (sigmaos): TLP power-management wrapper — service control, config, tlp-stat discharge/charge."
 ---
 
 # SigmaOS-tlp Maintenance & Parity Skill
