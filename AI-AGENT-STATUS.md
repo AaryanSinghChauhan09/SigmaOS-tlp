@@ -8,11 +8,11 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-tlp
 - **Description:** TLP power-management wrapper — service control, config, tlp-stat discharge/charge.
-- **Implementation:** shell tool(s): `sigmaos-tlp`
+- **Implementation:** 2 shell script(s), ~112 LOC + shell tool(s): `sigmaos-tlp`
 - **Language:** shell · **Maturity:** Stable
 - **Tests:** `tests/` present · **CI workflows:** 1
 - **Last commit:** docs: fix build/test gates in wiki staging and agent rules (2026-12-21)
-- **Working tree:** clean
+- **Working tree:** 1 uncommitted change(s)
 
 ## Connection status
 
