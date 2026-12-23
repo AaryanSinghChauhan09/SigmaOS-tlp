@@ -8,6 +8,7 @@ kind = "system_tool"
 version = "0.1.0"
 format = "bash"
 id = "sigmaos-tlp"
+language = "shell"
 license = "GPL-3.0-or-later"
 description = "TLP power-management wrapper — service control, config, tlp-stat discharge/charge."
 
